@@ -1,0 +1,33 @@
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+local vdUrl = "https://api.luarmor.net/files/v4/loaders/3076d9b80015a808a37f09d10183ce43.lua"
+
+local routes = {
+    [6739698191] = { "Violence District", vdUrl },
+    [93978595733734] = { "Violence District", vdUrl },
+    [9245727061] = { "Violence District", vdUrl },
+}
+
+local route = routes[game.PlaceId] or routes[game.GameId]
+if not route then
+    return
+end
+
+local genv = (typeof(getgenv) == "function" and getgenv()) or _G
+genv.NexaraLoaderState = genv.NexaraLoaderState or { loaded = {} }
+if genv.NexaraLoaderState.loaded[route[1]] then
+    return
+end
+genv.NexaraLoaderState.loaded[route[1]] = true
+
+local ok, src = pcall(game.HttpGet, game, route[2])
+if ok and type(src) == "string" and src ~= "" then
+    local fn = loadstring(src)
+    if fn and pcall(fn) then
+        return
+    end
+end
+
+genv.NexaraLoaderState.loaded[route[1]] = nil
