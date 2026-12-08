@@ -1,9 +1,9 @@
 local NexaraKeyUI = {}
 
 local GAME_SCRIPT_IDS = {
-    [6739698191] = "02228b72ab1ab5a8367392a4db50ffca",
-    [93978595733734] = "02228b72ab1ab5a8367392a4db50ffca",
-    [9245727061] = "02228b72ab1ab5a8367392a4db50ffca",
+    [6739698191] = "3076d9b80015a808a37f09d10183ce43",
+    [93978595733734] = "3076d9b80015a808a37f09d10183ce43",
+    [9245727061] = "3076d9b80015a808a37f09d10183ce43",
     [6945584306] = "8e55eaa99f6b916d92b8aa93a71185b8",
     [94647229517154] = "8e55eaa99f6b916d92b8aa93a71185b8",
     [85946466968831] = "8e55eaa99f6b916d92b8aa93a71185b8",
@@ -151,7 +151,7 @@ local function resolveLuarmorScriptId(cfgId)
     if type(cfgId) == "string" and cfgId ~= "" and cfgId:upper() ~= "AUTO" then
         return cfgId
     end
-    return GAME_SCRIPT_IDS[game.PlaceId] or GAME_SCRIPT_IDS[game.GameId] or "02228b72ab1ab5a8367392a4db50ffca"
+    return GAME_SCRIPT_IDS[game.PlaceId] or GAME_SCRIPT_IDS[game.GameId] or "3076d9b80015a808a37f09d10183ce43"
 end
 
 local function validateWithLuarmor(scriptId, key)
@@ -1059,22 +1059,21 @@ function NexaraKeyUI.Open(userOpts)
                 task.wait(0.45)
                 destroyUI(false)
                 local genv = (type(getgenv) == "function" and getgenv()) or _G
-                genv.script_key = key
-                _G.script_key = key
-                script_key = key
+                genv.script_key, genv.SCRIPT_KEY = key, key
+                _G.script_key, _G.SCRIPT_KEY = key, key
+                script_key, SCRIPT_KEY = key, key
                 if type(cfg.OnSuccess) == "function" then
                     pcall(cfg.OnSuccess, key, luarmorApi)
-                elseif luarmorApi and type(luarmorApi.load_script) == "function" then
-                    local okLoad, errLoad = pcall(luarmorApi.load_script)
-                    if not okLoad then
-                        local sid = resolveLuarmorScriptId(cfg.LuarmorScriptId)
-                        local src = fetchHttpText("https://api.luarmor.net/files/v4/loaders/" .. sid .. ".lua")
-                        local fn = src and loadstring(src)
-                        if fn then
-                            pcall(fn)
-                        else
-                            warn("[Nexara Key] Load failed:", tostring(errLoad))
-                        end
+                else
+                    -- Luarmor SDK load_script() still calls deprecated /v3/loaders/ which kicks with "Get the script from the discord bot"; always load /v4/loaders/ directly.
+                    local sid = resolveLuarmorScriptId(cfg.LuarmorScriptId)
+                    local src = fetchHttpText("https://api.luarmor.net/files/v4/loaders/" .. sid .. ".lua")
+                    local fn, loadErr = src and loadstring(src)
+                    if fn then
+                        local okRun, runErr = pcall(fn)
+                        if not okRun then warn("[Nexara Key] Run failed:", tostring(runErr)) end
+                    else
+                        warn("[Nexara Key] Load failed:", tostring(loadErr))
                     end
                 end
             else
@@ -1183,4 +1182,3 @@ if not _G.NexaraKeyUI_LibOnly then
 end
 
 return NexaraKeyUI
-
