@@ -2,14 +2,15 @@ if not game:IsLoaded() then
     game.Loaded:Wait()
 end
 
-local vdUrl = "https://api.luarmor.net/files/v4/loaders/02228b72ab1ab5a8367392a4db50ffca.lua"
+local vdUrl = "https://api.luarmor.net/files/v4/loaders/3076d9b80015a808a37f09d10183ce43.lua"
 local azureLatchUrl = "https://api.luarmor.net/files/v4/loaders/8e55eaa99f6b916d92b8aa93a71185b8.lua"
 local tdxUrl = "https://api.luarmor.net/files/v4/loaders/172cd23ec3554e62932d63495f8fe536.lua"
+local keyUiUrl = "https://raw.githubusercontent.com/NexaraScripting/-NexaraLoader/main/KeyUI"
 
 local routes = {
-    [6739698191] = { "Violence District", vdUrl },
-    [93978595733734] = { "Violence District", vdUrl },
-    [9245727061] = { "Violence District", vdUrl },
+    [6739698191] = { "Violence District", vdUrl, true },
+    [93978595733734] = { "Violence District", vdUrl, true },
+    [9245727061] = { "Violence District", vdUrl, true },
 
     [6945584306] = { "AzureLatch", azureLatchUrl },
     [94647229517154] = { "AzureLatch", azureLatchUrl },
@@ -27,6 +28,20 @@ if not route then
 end
 
 local genv = (typeof(getgenv) == "function" and getgenv()) or _G
+local sk = (type(genv.script_key) == "string" and genv.script_key ~= "" and genv.script_key)
+    or (type(_G.script_key) == "string" and _G.script_key ~= "" and _G.script_key)
+    or (type(script_key) == "string" and script_key ~= "" and script_key)
+    or nil
+
+if route[3] and not sk then
+    local okK, srcK = pcall(game.HttpGet, game, keyUiUrl)
+    if okK and type(srcK) == "string" and #srcK > 100 then
+        local fnK = loadstring(srcK)
+        if fnK then pcall(fnK) end
+    end
+    return
+end
+
 genv.NexaraLoaderState = genv.NexaraLoaderState or { loaded = {} }
 if genv.NexaraLoaderState.loaded[route[1]] then
     return
