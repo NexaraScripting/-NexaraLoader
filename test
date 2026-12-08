@@ -5,7 +5,7 @@ end
 local vdUrl = "https://api.luarmor.net/files/v4/loaders/3076d9b80015a808a37f09d10183ce43.lua"
 local azureLatchUrl = "https://api.luarmor.net/files/v4/loaders/8e55eaa99f6b916d92b8aa93a71185b8.lua"
 local tdxUrl = "https://api.luarmor.net/files/v4/loaders/172cd23ec3554e62932d63495f8fe536.lua"
-local keyUiUrl = "https://raw.githubusercontent.com/NexaraScripting/-NexaraLoader/main/KeyUI"
+local keyUiUrl = "https://raw.githubusercontent.com/NexaraLoaderd/Nexara-UI/refs/heads/main/Key%20systemUi"
 
 local routes = {
     [6739698191] = { "Violence District", vdUrl, true },
