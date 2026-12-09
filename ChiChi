@@ -3,14 +3,18 @@ if not game:IsLoaded() then
 end
 
 local vdUrl = "https://api.luarmor.net/files/v4/loaders/3076d9b80015a808a37f09d10183ce43.lua"
+local vdScriptId = "3076d9b80015a808a37f09d10183ce43"
 local azureLatchUrl = "https://api.luarmor.net/files/v4/loaders/8e55eaa99f6b916d92b8aa93a71185b8.lua"
 local tdxUrl = "https://api.luarmor.net/files/v4/loaders/172cd23ec3554e62932d63495f8fe536.lua"
-local keyUiUrl = "https://raw.githubusercontent.com/NexaraScripting/-NexaraLoader/main/UikeyNexara"
+local keyUiUrls = {
+    "https://raw.githubusercontent.com/NexaraScripting/-NexaraLoader/main/UikeyNexara",
+    "https://cdn.jsdelivr.net/gh/NexaraScripting/-NexaraLoader@main/UikeyNexara",
+}
 
 local routes = {
-    [6739698191] = { "Violence District", vdUrl, true },
-    [93978595733734] = { "Violence District", vdUrl, true },
-    [9245727061] = { "Violence District", vdUrl, true },
+    [6739698191] = { "Violence District", vdUrl, vdScriptId },
+    [93978595733734] = { "Violence District", vdUrl, vdScriptId },
+    [9245727061] = { "Violence District", vdUrl, vdScriptId },
 
     [6945584306] = { "AzureLatch", azureLatchUrl },
     [94647229517154] = { "AzureLatch", azureLatchUrl },
@@ -33,13 +37,70 @@ local sk = (type(genv.script_key) == "string" and genv.script_key ~= "" and genv
     or (type(script_key) == "string" and script_key ~= "" and script_key)
     or nil
 
-if route[3] and not sk then
-    local okK, srcK = pcall(game.HttpGet, game, keyUiUrl)
-    if okK and type(srcK) == "string" and #srcK > 100 then
-        local fnK = loadstring(srcK)
-        if fnK then pcall(fnK) end
+local function openKeyUI()
+    for _, url in ipairs(keyUiUrls) do
+        local okK, srcK = pcall(game.HttpGet, game, url)
+        if okK and type(srcK) == "string" and #srcK > 100 and not srcK:match("^%s*<") then
+            local fnK = loadstring(srcK)
+            if fnK and pcall(fnK) then
+                return true
+            end
+        end
     end
-    return
+    return false
+end
+
+local function precheckLuarmorKey(scriptId, key)
+    local okSdk, sdkSrc = pcall(game.HttpGet, game, "https://sdkapi-public.luarmor.net/library.lua")
+    if not okSdk or type(sdkSrc) ~= "string" or #sdkSrc < 50 or sdkSrc:match("^%s*<") then
+        return false, "Failed to reach key server", nil, "NETWORK_ERROR"
+    end
+    local okApi, api = pcall(function()
+        local f = loadstring(sdkSrc)
+        return f and f()
+    end)
+    if not okApi or type(api) ~= "table" then
+        return false, "Failed to initialize key SDK", nil, "SDK_ERROR"
+    end
+    api.script_id = scriptId
+    local lastCode, lastMsg = "UNKNOWN_ERROR", "Key check failed"
+    for attempt = 1, 3 do
+        local okChk, st = pcall(api.check_key, key)
+        if okChk and type(st) == "table" then
+            if st.code == "KEY_VALID" then
+                return true, "Key verified", api, "KEY_VALID"
+            end
+            lastCode = tostring(st.code or "UNKNOWN_ERROR")
+            lastMsg = tostring(st.message or lastCode)
+            if lastCode ~= "TIME_ERROR" and lastCode ~= "UNKNOWN_ERROR" and lastCode ~= "SECURITY_ERROR" then
+                break
+            end
+        end
+        if attempt < 3 then task.wait(0.8) end
+    end
+    return false, lastMsg, api, lastCode
+end
+
+if route[3] then
+    if not sk then
+        openKeyUI()
+        return
+    end
+    -- Wait for foreground frame on mobile so app-switch/background suspend never causes Luarmor TIME_ERROR.
+    pcall(function() game:GetService("RunService").RenderStepped:Wait() end)
+    local okKey, errMsg, api, errCode = precheckLuarmorKey(route[3], sk)
+    if not okKey then
+        genv._Nexara_KeyPrecheckKey = sk
+        genv._Nexara_KeyPrecheckErr = errMsg
+        if errCode == "KEY_EXPIRED" or errCode == "KEY_HWID_LOCKED" or errCode == "KEY_INCORRECT" or errCode == "KEY_INVALID" or errCode == "KEY_BANNED" then
+            genv.script_key, genv.SCRIPT_KEY = nil, nil
+            _G.script_key, _G.SCRIPT_KEY = nil, nil
+            script_key, SCRIPT_KEY = nil, nil
+        end
+        openKeyUI()
+        return
+    end
+    genv._Nexara_LastLuarmorApi = api
 end
 
 genv.NexaraLoaderState = genv.NexaraLoaderState or { loaded = {} }
@@ -48,8 +109,9 @@ if genv.NexaraLoaderState.loaded[route[1]] then
 end
 genv.NexaraLoaderState.loaded[route[1]] = true
 
+pcall(function() game:GetService("RunService").RenderStepped:Wait() end)
 local ok, src = pcall(game.HttpGet, game, route[2])
-if ok and type(src) == "string" and src ~= "" then
+if ok and type(src) == "string" and src ~= "" and not src:match("^%s*<") then
     -- Keyless (FREE) routes must not pass a leftover/VD script_key into Luarmor or Luarmor will validate it and reject.
     local prefix = ""
     if route[3] and type(sk) == "string" and sk ~= "" then
@@ -67,6 +129,8 @@ if ok and type(src) == "string" and src ~= "" then
         end
         if pcall(fn) then
             return
+        elseif route[3] and type(genv._Nexara_LastLuarmorApi) == "table" and type(genv._Nexara_LastLuarmorApi.purge_cache) == "function" then
+            pcall(genv._Nexara_LastLuarmorApi.purge_cache)
         end
     end
 end
