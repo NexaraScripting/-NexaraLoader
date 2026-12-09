@@ -2,31 +2,12 @@ if not game:IsLoaded() then
     game.Loaded:Wait()
 end
 
-local vdScriptIds = {
-    "3076d9b80015a808a37f09d10183ce43", 
-    "61d432a0400b3cff581912b8a881cdb0", 
-}
-local vdUrl = "https://api.luarmor.net/files/v4/loaders/" .. vdScriptIds[1] .. ".lua"
-local azureLatchUrl = "https://api.luarmor.net/files/v4/loaders/8e55eaa99f6b916d92b8aa93a71185b8.lua"
-local tdxUrl = "https://api.luarmor.net/files/v4/loaders/172cd23ec3554e62932d63495f8fe536.lua"
-local keyUiUrls = {
-    "https://raw.githubusercontent.com/NexaraScripting/-NexaraLoader/main/UikeyNexara",
-    "https://cdn.jsdelivr.net/gh/NexaraScripting/-NexaraLoader@main/UikeyNexara",
-}
+local vdUrl = "https://api.polsec.net/loader/cc3efb83d15d1736/8957e6933445bb2f"
 
 local routes = {
-    [6739698191] = { "Violence District", vdUrl, vdScriptIds },
-    [93978595733734] = { "Violence District", vdUrl, vdScriptIds },
-    [9245727061] = { "Violence District", vdUrl, vdScriptIds },
-
-    [6945584306] = { "AzureLatch", azureLatchUrl },
-    [94647229517154] = { "AzureLatch", azureLatchUrl },
-    [85946466968831] = { "AzureLatch", azureLatchUrl },
-    [110601443400671] = { "AzureLatch", azureLatchUrl },
-
-    [3541611379] = { "TowerDefenseX", tdxUrl },
-    [9503261072] = { "TowerDefenseX", tdxUrl },
-    [11739766412] = { "TowerDefenseX", tdxUrl },
+    [6739698191] = { "Violence District", vdUrl },
+    [93978595733734] = { "Violence District", vdUrl },
+    [9245727061] = { "Violence District", vdUrl },
 }
 
 local route = routes[game.PlaceId] or routes[game.GameId]
@@ -35,174 +16,17 @@ if not route then
 end
 
 local genv = (typeof(getgenv) == "function" and getgenv()) or _G
-local f0 = (type(getfenv) == "function") and select(2, pcall(getfenv, 0)) or nil
-local function cleanKey(v)
-    if type(v) ~= "string" then return nil end
-    local s = v:match("^%s*(.-)%s*$")
-    return (s and s ~= "") and s or nil
-end
--- Prefer caller chunk env (f0 / script_key) over getgenv so a fresh Discord bot script_key overrides any old saved key.
-local sk = (type(f0) == "table" and (cleanKey(rawget(f0, "script_key")) or cleanKey(rawget(f0, "SCRIPT_KEY"))))
-    or cleanKey(script_key) or cleanKey(SCRIPT_KEY)
-    or cleanKey(rawget(_G, "script_key")) or cleanKey(rawget(_G, "SCRIPT_KEY"))
-    or (type(genv) == "table" and (cleanKey(rawget(genv, "script_key")) or cleanKey(rawget(genv, "SCRIPT_KEY"))))
-    or nil
-
-local function setAllKeys(val)
-    if type(genv) == "table" then genv.script_key, genv.SCRIPT_KEY = val, val end
-    if type(f0) == "table" then f0.script_key, f0.SCRIPT_KEY = val, val end
-    _G.script_key, _G.SCRIPT_KEY = val, val
-    script_key, SCRIPT_KEY = val, val
-end
-
-local function clearStaleLuarmorState()
-    for _, env in ipairs({ genv, f0, _G }) do
-        if type(env) == "table" then
-            pcall(function() env._bsdata0 = nil; env.ldrupd8m = nil end)
-        end
-    end
-end
-
-local function healLuarmorV4Cache(src, forceDelete)
-    if type(src) ~= "string" then return end
-    local folder, tag = src:match('local%s+f,b,a="([^"]+)","([^"]+)"')
-    if not folder or not tag then return end
-    local initPath = folder .. "/init-" .. tag .. ".lua"
-    if forceDelete then
-        if type(delfolder) == "function" and type(isfolder) == "function" and isfolder(folder) then
-            pcall(delfolder, folder)
-        elseif type(delfile) == "function" and type(isfile) == "function" and isfile(initPath) then
-            pcall(delfile, initPath)
-        end
-        return
-    end
-    if type(isfile) == "function" and type(readfile) == "function" and isfile(initPath) then
-        local okR, content = pcall(readfile, initPath)
-        if not okR or type(content) ~= "string" or #content <= 2000 or type(loadstring(content)) ~= "function" then
-            if type(delfile) == "function" then pcall(delfile, initPath) end
-        end
-    end
-end
-
-local function fetchFreshLoader(url)
-    for attempt = 1, 2 do
-        pcall(function() game:GetService("RunService").RenderStepped:Wait() end)
-        local t0 = os.clock()
-        local ok, src = pcall(game.HttpGet, game, url)
-        local dt = os.clock() - t0
-        if ok and type(src) == "string" and src ~= "" and not src:match("^%s*<") then
-            -- Re-fetch if app was suspended mid-request on mobile so Luarmor v4 _bsdata0 timestamp is fresh.
-            if dt <= 8 or attempt == 2 then
-                return src
-            end
-        end
-    end
-    return nil
-end
-
-local function openKeyUI()
-    for _, url in ipairs(keyUiUrls) do
-        local okK, srcK = pcall(game.HttpGet, game, url)
-        if okK and type(srcK) == "string" and #srcK > 100 and not srcK:match("^%s*<") then
-            local fnK = loadstring(srcK)
-            if fnK and pcall(fnK) then
-                return true
-            end
-        end
-    end
-    return false
-end
-
-local function precheckLuarmorKey(scriptIds, key)
-    local okSdk, sdkSrc = pcall(game.HttpGet, game, "https://sdkapi-public.luarmor.net/library.lua")
-    if not okSdk or type(sdkSrc) ~= "string" or #sdkSrc < 50 or sdkSrc:match("^%s*<") then
-        return false, "Failed to reach key server", nil, "NETWORK_ERROR", nil
-    end
-    local okApi, api = pcall(function()
-        local f = loadstring(sdkSrc)
-        return f and f()
-    end)
-    if not okApi or type(api) ~= "table" then
-        return false, "Failed to initialize key SDK", nil, "SDK_ERROR", nil
-    end
-    local ids = type(scriptIds) == "table" and scriptIds or { scriptIds }
-    local lastCode, lastMsg = "UNKNOWN_ERROR", "Key check failed"
-    for _, sid in ipairs(ids) do
-        api.script_id = sid
-        local sidCode, sidMsg = "UNKNOWN_ERROR", "Key check failed"
-        for attempt = 1, 3 do
-            local okChk, st = pcall(api.check_key, key)
-            if okChk and type(st) == "table" then
-                if st.code == "KEY_VALID" then
-                    return true, "Key verified", api, "KEY_VALID", sid
-                end
-                sidCode = tostring(st.code or "UNKNOWN_ERROR")
-                sidMsg = tostring(st.message or sidCode)
-                if sidCode ~= "TIME_ERROR" and sidCode ~= "UNKNOWN_ERROR" and sidCode ~= "SECURITY_ERROR" and sidCode ~= "TIME_OUT" then
-                    break
-                end
-            end
-            if attempt < 3 then task.wait(0.8) end
-        end
-        lastCode, lastMsg = sidCode, sidMsg
-        -- Definitive status for a matched key or invalid format: stop checking other projects.
-        if sidCode == "KEY_EXPIRED" or sidCode == "KEY_HWID_LOCKED" or sidCode == "KEY_BANNED" or sidCode == "KEY_INVALID" or sidCode == "KEY_INACTIVE" then
-            break
-        end
-    end
-    return false, lastMsg, api, lastCode, nil
-end
-
-local loaderUrl = route[2]
-if route[3] then
-    if not sk then
-        openKeyUI()
-        return
-    end
-    -- Wait for foreground frame on mobile so app-switch/background suspend never causes Luarmor TIME_ERROR.
-    pcall(function() game:GetService("RunService").RenderStepped:Wait() end)
-    local okKey, errMsg, api, errCode, matchedSid = precheckLuarmorKey(route[3], sk)
-    if not okKey then
-        genv._Nexara_KeyPrecheckKey = sk
-        genv._Nexara_KeyPrecheckErr = errMsg
-        genv._Nexara_ForceOpenKeyUI = true
-        if errCode == "KEY_EXPIRED" or errCode == "KEY_HWID_LOCKED" or errCode == "KEY_INCORRECT" or errCode == "KEY_INVALID" or errCode == "KEY_BANNED" then
-            setAllKeys(nil)
-        end
-        openKeyUI()
-        return
-    end
-    if matchedSid then
-        loaderUrl = "https://api.luarmor.net/files/v4/loaders/" .. tostring(matchedSid) .. ".lua"
-    end
-    genv._Nexara_LastLuarmorApi = api
-end
-
 genv.NexaraLoaderState = genv.NexaraLoaderState or { loaded = {} }
 if genv.NexaraLoaderState.loaded[route[1]] then
     return
 end
 genv.NexaraLoaderState.loaded[route[1]] = true
 
-local src = fetchFreshLoader(loaderUrl)
-if src then
-    clearStaleLuarmorState()
-    -- Keyless (FREE) routes must not pass a leftover/VD script_key into Luarmor or Luarmor will validate it and reject.
-    if route[3] and type(sk) == "string" and sk ~= "" then
-        setAllKeys(sk)
-    elseif not route[3] then
-        setAllKeys(nil)
-    end
-    healLuarmorV4Cache(src, false)
+local ok, src = pcall(game.HttpGet, game, route[2], true)
+if ok and type(src) == "string" and src ~= "" and not src:match("^%s*<") then
     local fn = loadstring(src)
-    if fn then
-        if pcall(fn) then
-            return
-        end
-        healLuarmorV4Cache(src, true)
-        if route[3] and type(genv._Nexara_LastLuarmorApi) == "table" and type(genv._Nexara_LastLuarmorApi.purge_cache) == "function" then
-            pcall(genv._Nexara_LastLuarmorApi.purge_cache)
-        end
+    if fn and pcall(fn) then
+        return
     end
 end
 
