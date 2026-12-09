@@ -147,33 +147,70 @@ local function resolveLuarmorScriptId(cfgId)
     return GAME_SCRIPT_IDS[game.PlaceId] or GAME_SCRIPT_IDS[game.GameId] or "3076d9b80015a808a37f09d10183ce43"
 end
 
+local function healLuarmorV4Cache(src, forceDelete)
+    if type(src) ~= "string" then return end
+    local folder, tag = src:match('local%s+f,b,a="([^"]+)","([^"]+)"')
+    if not folder or not tag then return end
+    local initPath = folder .. "/init-" .. tag .. ".lua"
+    if forceDelete then
+        if type(delfolder) == "function" and type(isfolder) == "function" and isfolder(folder) then
+            pcall(delfolder, folder)
+        elseif type(delfile) == "function" and type(isfile) == "function" and isfile(initPath) then
+            pcall(delfile, initPath)
+        end
+        return
+    end
+    if type(isfile) == "function" and type(readfile) == "function" and isfile(initPath) then
+        local okR, content = pcall(readfile, initPath)
+        if not okR or type(content) ~= "string" or #content <= 2000 or type(loadstring(content)) ~= "function" then
+            if type(delfile) == "function" then pcall(delfile, initPath) end
+        end
+    end
+end
+
 local function runLuarmorLoader(sid, key, luarmorApi)
     local genv = (type(getgenv) == "function" and getgenv()) or _G
     local f0 = (type(getfenv) == "function") and select(2, pcall(getfenv, 0)) or nil
+    for _, env in ipairs({ genv, f0, _G }) do
+        if type(env) == "table" then
+            pcall(function() env._bsdata0 = nil; env.ldrupd8m = nil end)
+        end
+    end
     if type(key) == "string" and key ~= "" then
         if type(genv) == "table" then genv.script_key, genv.SCRIPT_KEY = key, key end
         if type(f0) == "table" then f0.script_key, f0.SCRIPT_KEY = key, key end
         _G.script_key, _G.SCRIPT_KEY = key, key
         script_key, SCRIPT_KEY = key, key
     end
-    -- Wait for an active foreground frame so mobile app-switch/suspend never causes stale Luarmor timestamps.
-    pcall(function() game:GetService("RunService").RenderStepped:Wait() end)
-    local src = fetchHttpText("https://api.luarmor.net/files/v4/loaders/" .. tostring(sid) .. ".lua")
+    local url = "https://api.luarmor.net/files/v4/loaders/" .. tostring(sid) .. ".lua"
+    local src = nil
+    for attempt = 1, 2 do
+        -- Wait for an active foreground frame so mobile app-switch/suspend never causes stale Luarmor _bsdata0 timestamps.
+        pcall(function() game:GetService("RunService").RenderStepped:Wait() end)
+        local t0 = os.clock()
+        local cand = fetchHttpText(url)
+        local dt = os.clock() - t0
+        if cand then
+            if dt <= 8 or attempt == 2 then
+                src = cand
+                break
+            end
+        end
+    end
     if not src then
         return false, "Failed to fetch loader"
     end
-    -- Bind chunk fenv to getgenv() so Luarmor v4 globals (_bsdata0, ldrupd8m, script_key) are visible to its nested loadstring(init) on Delta/mobile.
-    local prefix = (type(key) == "string" and key ~= "") and ("script_key=" .. string.format("%q", key) .. ";\n") or ""
-    local fn, loadErr = loadstring(prefix .. src)
+    healLuarmorV4Cache(src, false)
+    local fn, loadErr = loadstring(src)
     if type(fn) ~= "function" then
         return false, loadErr
     end
-    if type(setfenv) == "function" and type(genv) == "table" and genv.game ~= nil and genv.loadstring ~= nil then
-        pcall(setfenv, fn, genv)
-    end
     local okRun, runErr = pcall(fn)
-    if not okRun and type(luarmorApi) == "table" and type(luarmorApi.purge_cache) == "function" then
-        pcall(luarmorApi.purge_cache)
+    if not okRun then
+        healLuarmorV4Cache(src, true)
+        if type(luarmorApi) == "table" and type(luarmorApi.purge_cache) == "function" then
+            pcall(luarmorApi.purge_cache)
+        end
     end
     return okRun, runErr
 end
@@ -1192,7 +1229,10 @@ if not _G.NexaraKeyUI_LibOnly then
                 or (type(SCRIPT_KEY) == "string" and trimKey(SCRIPT_KEY) ~= "" and trimKey(SCRIPT_KEY))
                 or nil
 
-            if sk then
+            local forceOpen = genv and genv._Nexara_ForceOpenKeyUI == true
+            if genv then genv._Nexara_ForceOpenKeyUI = nil end
+
+            if sk and not forceOpen then
                 -- Pre-check with Luarmor Key Check Library before running loader so invalid/expired keys show UI instead of kicking.
                 local state = (genv and genv.NexaraLoaderState) or _G.NexaraLoaderState or { loading = {} }
                 state.loading = state.loading or {}
