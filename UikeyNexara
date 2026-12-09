@@ -154,6 +154,31 @@ local function resolveLuarmorScriptId(cfgId)
     return GAME_SCRIPT_IDS[game.PlaceId] or GAME_SCRIPT_IDS[game.GameId] or "3076d9b80015a808a37f09d10183ce43"
 end
 
+local function runLuarmorLoader(sid, key)
+    local genv = (type(getgenv) == "function" and getgenv()) or _G
+    local f0 = (type(getfenv) == "function") and select(2, pcall(getfenv, 0)) or nil
+    if type(key) == "string" and key ~= "" then
+        if type(genv) == "table" then genv.script_key, genv.SCRIPT_KEY = key, key end
+        if type(f0) == "table" then f0.script_key, f0.SCRIPT_KEY = key, key end
+        _G.script_key, _G.SCRIPT_KEY = key, key
+        script_key, SCRIPT_KEY = key, key
+    end
+    local src = fetchHttpText("https://api.luarmor.net/files/v4/loaders/" .. tostring(sid) .. ".lua")
+    if not src then
+        return false, "Failed to fetch loader"
+    end
+    -- Bind chunk fenv to getgenv() so Luarmor v4 globals (_bsdata0, ldrupd8m, script_key) are visible to its nested loadstring(init) on Delta/mobile.
+    local prefix = (type(key) == "string" and key ~= "") and ("script_key=" .. string.format("%q", key) .. ";\n") or ""
+    local fn, loadErr = loadstring(prefix .. src)
+    if type(fn) ~= "function" then
+        return false, loadErr
+    end
+    if type(setfenv) == "function" and type(genv) == "table" and genv.game ~= nil and genv.loadstring ~= nil then
+        pcall(setfenv, fn, genv)
+    end
+    return pcall(fn)
+end
+
 local function validateWithLuarmor(scriptId, key)
     local src = fetchHttpText("https://sdkapi-public.luarmor.net/library.lua")
     if not src then
@@ -1058,22 +1083,17 @@ function NexaraKeyUI.Open(userOpts)
                 setStatus(msg or "Key verified. Loading...", THEME.Success, "ok")
                 task.wait(0.45)
                 destroyUI(false)
-                local genv = (type(getgenv) == "function" and getgenv()) or _G
-                genv.script_key, genv.SCRIPT_KEY = key, key
-                _G.script_key, _G.SCRIPT_KEY = key, key
-                script_key, SCRIPT_KEY = key, key
                 if type(cfg.OnSuccess) == "function" then
+                    local genv = (type(getgenv) == "function" and getgenv()) or _G
+                    genv.script_key, genv.SCRIPT_KEY = key, key
+                    _G.script_key, _G.SCRIPT_KEY = key, key
+                    script_key, SCRIPT_KEY = key, key
                     pcall(cfg.OnSuccess, key, luarmorApi)
                 else
-                    -- Luarmor SDK load_script() still calls deprecated /v3/loaders/ which kicks with "Get the script from the discord bot"; always load /v4/loaders/ directly.
                     local sid = resolveLuarmorScriptId(cfg.LuarmorScriptId)
-                    local src = fetchHttpText("https://api.luarmor.net/files/v4/loaders/" .. sid .. ".lua")
-                    local fn, loadErr = src and loadstring(src)
-                    if fn then
-                        local okRun, runErr = pcall(fn)
-                        if not okRun then warn("[Nexara Key] Run failed:", tostring(runErr)) end
-                    else
-                        warn("[Nexara Key] Load failed:", tostring(loadErr))
+                    local okRun, runErr = runLuarmorLoader(sid, key)
+                    if not okRun then
+                        warn("[Nexara Key] Load/Run failed:", tostring(runErr))
                     end
                 end
             else
@@ -1165,9 +1185,7 @@ if not _G.NexaraKeyUI_LibOnly then
 
                 if not state.loading[routeId] then
                     state.loading[routeId] = true
-                    local src = fetchHttpText("https://api.luarmor.net/files/v4/loaders/" .. routeId .. ".lua")
-                    local fn = src and loadstring(src)
-                    local okRun = fn and pcall(fn)
+                    local okRun = runLuarmorLoader(routeId, sk)
                     state.loading[routeId] = nil
                     if not okRun then
                         NexaraKeyUI.Open({ LuarmorScriptId = routeId })
