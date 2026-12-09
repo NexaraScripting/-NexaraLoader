@@ -50,9 +50,16 @@ genv.NexaraLoaderState.loaded[route[1]] = true
 
 local ok, src = pcall(game.HttpGet, game, route[2])
 if ok and type(src) == "string" and src ~= "" then
-    local fn = loadstring(src)
-    if fn and pcall(fn) then
-        return
+    local prefix = (type(sk) == "string" and sk ~= "") and ("script_key=" .. string.format("%q", sk) .. ";\n") or ""
+    local fn = loadstring(prefix .. src)
+    if fn then
+        -- Bind fenv to getgenv() so Luarmor v4 globals (_bsdata0, script_key) propagate to nested loadstring(init) on Delta/mobile.
+        if type(setfenv) == "function" and type(genv) == "table" and genv.game ~= nil and genv.loadstring ~= nil then
+            pcall(setfenv, fn, genv)
+        end
+        if pcall(fn) then
+            return
+        end
     end
 end
 
