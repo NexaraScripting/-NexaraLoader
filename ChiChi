@@ -50,7 +50,15 @@ genv.NexaraLoaderState.loaded[route[1]] = true
 
 local ok, src = pcall(game.HttpGet, game, route[2])
 if ok and type(src) == "string" and src ~= "" then
-    local prefix = (type(sk) == "string" and sk ~= "") and ("script_key=" .. string.format("%q", sk) .. ";\n") or ""
+    -- Keyless (FREE) routes must not pass a leftover/VD script_key into Luarmor or Luarmor will validate it and reject.
+    local prefix = ""
+    if route[3] and type(sk) == "string" and sk ~= "" then
+        prefix = "script_key=" .. string.format("%q", sk) .. ";\n"
+    elseif not route[3] then
+        genv.script_key, genv.SCRIPT_KEY = nil, nil
+        _G.script_key, _G.SCRIPT_KEY = nil, nil
+        script_key, SCRIPT_KEY = nil, nil
+    end
     local fn = loadstring(prefix .. src)
     if fn then
         -- Bind fenv to getgenv() so Luarmor v4 globals (_bsdata0, script_key) propagate to nested loadstring(init) on Delta/mobile.
