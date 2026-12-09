@@ -1,9 +1,14 @@
 local NexaraKeyUI = {}
 
+local VD_SCRIPT_IDS = {
+    "61d432a0400b3cff581912b8a881cdb0", 
+    "3076d9b80015a808a37f09d10183ce43", 
+}
+
 local GAME_SCRIPT_IDS = {
-    [6739698191] = "3076d9b80015a808a37f09d10183ce43",
-    [93978595733734] = "3076d9b80015a808a37f09d10183ce43",
-    [9245727061] = "3076d9b80015a808a37f09d10183ce43",
+    [6739698191] = VD_SCRIPT_IDS,
+    [93978595733734] = VD_SCRIPT_IDS,
+    [9245727061] = VD_SCRIPT_IDS,
 }
 
 local DEFAULT_CONFIG = {
@@ -141,10 +146,13 @@ local function fetchHttpText(url)
 end
 
 local function resolveLuarmorScriptId(cfgId)
+    if type(cfgId) == "table" and #cfgId > 0 then
+        return cfgId
+    end
     if type(cfgId) == "string" and cfgId ~= "" and cfgId:upper() ~= "AUTO" then
         return cfgId
     end
-    return GAME_SCRIPT_IDS[game.PlaceId] or GAME_SCRIPT_IDS[game.GameId] or "3076d9b80015a808a37f09d10183ce43"
+    return GAME_SCRIPT_IDS[game.PlaceId] or GAME_SCRIPT_IDS[game.GameId] or VD_SCRIPT_IDS
 end
 
 local function healLuarmorV4Cache(src, forceDelete)
@@ -215,19 +223,18 @@ local function runLuarmorLoader(sid, key, luarmorApi)
     return okRun, runErr
 end
 
-local function validateWithLuarmor(scriptId, key)
+local function validateWithLuarmor(scriptIds, key)
     local src = fetchHttpText("https://sdkapi-public.luarmor.net/library.lua")
     if not src then
-        return false, "Failed to reach key server", nil, "NETWORK_ERROR"
+        return false, "Failed to reach key server", nil, "NETWORK_ERROR", nil
     end
     local okLoad, api = pcall(function()
         local fn = loadstring(src)
         return fn and fn()
     end)
     if not okLoad or type(api) ~= "table" then
-        return false, "Failed to initialize key SDK", nil, "SDK_ERROR"
+        return false, "Failed to initialize key SDK", nil, "SDK_ERROR", nil
     end
-    api.script_id = scriptId
     local msgMap = {
         KEY_EXPIRED = "Key has expired",
         KEY_HWID_LOCKED = "Key is locked to another HWID (use /resethwid)",
@@ -243,22 +250,31 @@ local function validateWithLuarmor(scriptId, key)
         TIME_OUT = "Key server timed out, try again",
         UNKNOWN_ERROR = "Key server error, retry",
     }
+    local ids = type(scriptIds) == "table" and scriptIds or { scriptIds }
     local lastCode, lastMsg = "UNKNOWN_ERROR", "Key check failed"
-    for attempt = 1, 3 do
-        local okChk, status = pcall(api.check_key, key)
-        if okChk and type(status) == "table" then
-            if status.code == "KEY_VALID" then
-                return true, "Key verified", api, "KEY_VALID"
+    for _, sid in ipairs(ids) do
+        api.script_id = sid
+        local sidCode, sidMsg = "UNKNOWN_ERROR", "Key check failed"
+        for attempt = 1, 3 do
+            local okChk, status = pcall(api.check_key, key)
+            if okChk and type(status) == "table" then
+                if status.code == "KEY_VALID" then
+                    return true, "Key verified", api, "KEY_VALID", sid
+                end
+                sidCode = tostring(status.code or "UNKNOWN_ERROR")
+                sidMsg = msgMap[sidCode] or tostring(status.message or sidCode or "Invalid key")
+                if sidCode ~= "TIME_ERROR" and sidCode ~= "UNKNOWN_ERROR" and sidCode ~= "SECURITY_ERROR" and sidCode ~= "TIME_OUT" then
+                    break
+                end
             end
-            lastCode = tostring(status.code or "UNKNOWN_ERROR")
-            lastMsg = msgMap[lastCode] or tostring(status.message or lastCode or "Invalid key")
-            if lastCode ~= "TIME_ERROR" and lastCode ~= "UNKNOWN_ERROR" and lastCode ~= "SECURITY_ERROR" and lastCode ~= "TIME_OUT" then
-                break
-            end
+            if attempt < 3 then task.wait(0.8) end
         end
-        if attempt < 3 then task.wait(0.8) end
+        lastCode, lastMsg = sidCode, sidMsg
+        if sidCode == "KEY_EXPIRED" or sidCode == "KEY_HWID_LOCKED" or sidCode == "KEY_BANNED" or sidCode == "KEY_INVALID" or sidCode == "KEY_INACTIVE" then
+            break
+        end
     end
-    return false, lastMsg, api, lastCode
+    return false, lastMsg, api, lastCode, nil
 end
 
 function NexaraKeyUI.Open(userOpts)
@@ -1101,7 +1117,7 @@ function NexaraKeyUI.Open(userOpts)
         setStatus("Verifying key...", THEME.Warn, "i")
 
         task.spawn(function()
-            local ok, msg, luarmorApi = false, "No validator configured", nil
+            local ok, msg, luarmorApi, _, matchedSid = false, "No validator configured", nil, nil, nil
             if type(cfg.ValidateKey) == "function" then
                 local callOk, r1, r2 = pcall(cfg.ValidateKey, key)
                 if callOk then
@@ -1112,8 +1128,8 @@ function NexaraKeyUI.Open(userOpts)
                     msg = "Validation error"
                 end
             else
-                local scriptId = resolveLuarmorScriptId(cfg.LuarmorScriptId)
-                ok, msg, luarmorApi = validateWithLuarmor(scriptId, key)
+                local scriptIds = resolveLuarmorScriptId(cfg.LuarmorScriptId)
+                ok, msg, luarmorApi, _, matchedSid = validateWithLuarmor(scriptIds, key)
             end
 
             if destroyed then return end
@@ -1139,7 +1155,8 @@ function NexaraKeyUI.Open(userOpts)
                     script_key, SCRIPT_KEY = key, key
                     pcall(cfg.OnSuccess, key, luarmorApi)
                 else
-                    local sid = resolveLuarmorScriptId(cfg.LuarmorScriptId)
+                    local resolved = resolveLuarmorScriptId(cfg.LuarmorScriptId)
+                    local sid = matchedSid or (type(resolved) == "table" and resolved[1] or resolved)
                     local okRun, runErr = runLuarmorLoader(sid, key, luarmorApi)
                     if not okRun then
                         warn("[Nexara Key] Load/Run failed:", tostring(runErr))
@@ -1221,8 +1238,9 @@ if not _G.NexaraKeyUI_LibOnly then
 
         local routeId = GAME_SCRIPT_IDS[game.PlaceId] or GAME_SCRIPT_IDS[game.GameId]
         if routeId then
-            _G.LUARMOR_SCRIPT_ID = routeId
-            if genv then genv.LUARMOR_SCRIPT_ID = routeId end
+            local routeKey = type(routeId) == "table" and routeId[1] or tostring(routeId)
+            _G.LUARMOR_SCRIPT_ID = routeKey
+            if genv then genv.LUARMOR_SCRIPT_ID = routeKey end
 
             local sk = pickKey("script_key", "SCRIPT_KEY")
                 or (type(script_key) == "string" and trimKey(script_key) ~= "" and trimKey(script_key))
@@ -1239,21 +1257,24 @@ if not _G.NexaraKeyUI_LibOnly then
                 _G.NexaraLoaderState = state
                 if genv then genv.NexaraLoaderState = state end
 
-                if not state.loading[routeId] then
-                    state.loading[routeId] = true
-                    local okVal, valMsg, luarmorApi, valCode = validateWithLuarmor(routeId, sk)
+                if not state.loading[routeKey] then
+                    state.loading[routeKey] = true
+                    local okVal, valMsg, luarmorApi, valCode, matchedSid = validateWithLuarmor(routeId, sk)
                     local okRun = false
                     if okVal then
+                        local runSid = matchedSid or routeKey
+                        _G.LUARMOR_SCRIPT_ID = runSid
+                        if genv then genv.LUARMOR_SCRIPT_ID = runSid end
                         script_key, SCRIPT_KEY = sk, sk
                         _G.script_key, _G.SCRIPT_KEY = sk, sk
                         if genv then genv.script_key, genv.SCRIPT_KEY = sk, sk end
-                        okRun = runLuarmorLoader(routeId, sk, luarmorApi)
+                        okRun = runLuarmorLoader(runSid, sk, luarmorApi)
                     elseif valCode == "KEY_EXPIRED" or valCode == "KEY_HWID_LOCKED" or valCode == "KEY_INCORRECT" or valCode == "KEY_INVALID" or valCode == "KEY_BANNED" then
                         script_key, SCRIPT_KEY = nil, nil
                         _G.script_key, _G.SCRIPT_KEY = nil, nil
                         if genv then genv.script_key, genv.SCRIPT_KEY = nil, nil end
                     end
-                    state.loading[routeId] = nil
+                    state.loading[routeKey] = nil
                     if not okRun then
                         NexaraKeyUI.Open({
                             LuarmorScriptId = routeId,
