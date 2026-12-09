@@ -3,11 +3,16 @@ if not game:IsLoaded() then
 end
 
 local vdUrl = "https://api.polsec.net/loader/cc3efb83d15d1736/8957e6933445bb2f"
+local tdxUrl = "https://api.polsec.net/loader/cc3efb83d15d1736/54ab7623e7d2ab8f"
 
 local routes = {
     [6739698191] = { "Violence District", vdUrl },
     [93978595733734] = { "Violence District", vdUrl },
     [9245727061] = { "Violence District", vdUrl },
+
+    [3541611379] = { "TowerDefenseX", tdxUrl },
+    [9503261072] = { "TowerDefenseX", tdxUrl },
+    [11739766412] = { "TowerDefenseX", tdxUrl },
 }
 
 local route = routes[game.PlaceId] or routes[game.GameId]
