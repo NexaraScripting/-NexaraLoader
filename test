@@ -1,21 +1,17 @@
+-- NexaraLoader: keyless router for supported games.
+-- Only routes with an existing non-Luarmor loader are included.
+
 if not game:IsLoaded() then
     game.Loaded:Wait()
 end
 
-local vdUrl = "https://api.luarmor.net/files/v4/loaders/02228b72ab1ab5a8367392a4db50ffca.lua"
-local azureLatchUrl = "https://api.luarmor.net/files/v4/loaders/8e55eaa99f6b916d92b8aa93a71185b8.lua"
-local tdxUrl = "https://api.luarmor.net/files/v4/loaders/172cd23ec3554e62932d63495f8fe536.lua"
-local keyUiUrl = "https://raw.githubusercontent.com/NexaraScripting/-NexaraLoader/main/UikeyNexara"
+local vdUrl = "https://api.polsec.net/loader/cc3efb83d15d1736/8957e6933445bb2f"
+local tdxUrl = "https://api.polsec.net/loader/cc3efb83d15d1736/54ab7623e7d2ab8f"
 
 local routes = {
-    [6739698191] = { "Violence District", vdUrl, true },
-    [93978595733734] = { "Violence District", vdUrl, true },
-    [9245727061] = { "Violence District", vdUrl, true },
-
-    [6945584306] = { "AzureLatch", azureLatchUrl },
-    [94647229517154] = { "AzureLatch", azureLatchUrl },
-    [85946466968831] = { "AzureLatch", azureLatchUrl },
-    [110601443400671] = { "AzureLatch", azureLatchUrl },
+    [6739698191] = { "Violence District", vdUrl },
+    [93978595733734] = { "Violence District", vdUrl },
+    [9245727061] = { "Violence District", vdUrl },
 
     [3541611379] = { "TowerDefenseX", tdxUrl },
     [9503261072] = { "TowerDefenseX", tdxUrl },
@@ -28,28 +24,14 @@ if not route then
 end
 
 local genv = (typeof(getgenv) == "function" and getgenv()) or _G
-local sk = (type(genv.script_key) == "string" and genv.script_key ~= "" and genv.script_key)
-    or (type(_G.script_key) == "string" and _G.script_key ~= "" and _G.script_key)
-    or (type(script_key) == "string" and script_key ~= "" and script_key)
-    or nil
-
-if route[3] and not sk then
-    local okK, srcK = pcall(game.HttpGet, game, keyUiUrl)
-    if okK and type(srcK) == "string" and #srcK > 100 then
-        local fnK = loadstring(srcK)
-        if fnK then pcall(fnK) end
-    end
-    return
-end
-
 genv.NexaraLoaderState = genv.NexaraLoaderState or { loaded = {} }
 if genv.NexaraLoaderState.loaded[route[1]] then
     return
 end
 genv.NexaraLoaderState.loaded[route[1]] = true
 
-local ok, src = pcall(game.HttpGet, game, route[2])
-if ok and type(src) == "string" and src ~= "" then
+local ok, src = pcall(game.HttpGet, game, route[2], true)
+if ok and type(src) == "string" and src ~= "" and not src:match("^%s*<") then
     local fn = loadstring(src)
     if fn and pcall(fn) then
         return
