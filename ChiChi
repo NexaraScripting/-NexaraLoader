@@ -44,7 +44,7 @@ end
 
 local function fetchLoader(url)
     for attempt = 1, 2 do
-        local ok1, body = pcall(game.HttpGet, game, url, true)
+        local ok1, body = pcall(function() return game:HttpGet(url, true) end)
         if ok1 and isValidLua(body) then return body end
         if req then
             local ok2, res = pcall(req, { Url = url, Method = "GET" })
