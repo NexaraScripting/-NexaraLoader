@@ -2,6 +2,39 @@ if not game:IsLoaded() then
     game.Loaded:Wait()
 end
 
+do
+    local _en = ""
+    if type(identifyexecutor) == "function" then
+        local _ok, _a, _b = pcall(identifyexecutor)
+        if _ok then _en = _en .. " " .. tostring(_a or "") .. " " .. tostring(_b or "") end
+    end
+    if type(getexecutorname) == "function" then
+        local _ok, _a = pcall(getexecutorname)
+        if _ok then _en = _en .. " " .. tostring(_a or "") end
+    end
+    _en = _en:lower()
+    if _en:find("xeno", 1, true) or _en:find("solara", 1, true) then
+        local _ps = game:GetService("Players")
+        local _lp = _ps.LocalPlayer
+        local _t0 = os.clock()
+        while not _lp and (os.clock() - _t0) < 5 do task.wait(0.1); _lp = _ps.LocalPlayer end
+        if _lp then pcall(_lp.Kick, _lp, "กรุณาเปลี่ยน executor") end
+        return
+    end
+end
+
+pcall(function()
+    for _, p in ipairs({ "Nexara_Cache/vd_p.dat", "Nexara_Cache/vd_v.txt" }) do
+        if type(isfile) == "function" and isfile(p) then
+            if type(writefile) == "function" then pcall(writefile, p, "") end
+            if type(delfile) == "function" then pcall(delfile, p) end
+        end
+    end
+    if type(isfolder) == "function" and isfolder("Nexara_Cache") and type(delfolder) == "function" then
+        pcall(delfolder, "Nexara_Cache")
+    end
+end)
+
 local vdUrl = "https://api.polsec.net/loader/cc3efb83d15d1736/8957e6933445bb2f"
 local tdxUrl = "https://api.polsec.net/loader/cc3efb83d15d1736/54ab7623e7d2ab8f"
 
