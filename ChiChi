@@ -2,20 +2,18 @@ if not game:IsLoaded() then
     game.Loaded:Wait()
 end
 
-local Players = game:GetService("Players")
-
 
 local VD_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/8957e6933445bb2f"
 local TDX_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/54ab7623e7d2ab8f"
 
 local ROUTES = {
-    [6739698191] = {"Violence District", VD_URL},
-    [93978595733734] = {"Violence District", VD_URL},
-    [9245727061] = {"Violence District", VD_URL},
+    [6739698191] = { "Violence District", VD_URL },
+    [93978595733734] = { "Violence District", VD_URL },
+    [9245727061] = { "Violence District", VD_URL },
 
-    [3541611379] = {"TowerDefenseX", TDX_URL},
-    [9503261072] = {"TowerDefenseX", TDX_URL},
-    [11739766412] = {"TowerDefenseX", TDX_URL},
+    [3541611379] = { "TowerDefenseX", TDX_URL },
+    [9503261072] = { "TowerDefenseX", TDX_URL },
+    [11739766412] = { "TowerDefenseX", TDX_URL },
 }
 
 local function log(message)
@@ -29,13 +27,11 @@ local function getEnvironment()
             return env
         end
     end
-
     return _G
 end
 
 -- Game Detection
 local route = ROUTES[game.PlaceId] or ROUTES[game.GameId]
-
 if not route then
     log("Unsupported game.")
     return
@@ -43,11 +39,8 @@ end
 
 local env = getEnvironment()
 
--- Loader State
-env.NexaraLoaderState = env.NexaraLoaderState or {
-    loaded = {}
-}
 
+env.NexaraLoaderState = env.NexaraLoaderState or { loaded = {} }
 local state = env.NexaraLoaderState
 state.loaded = state.loaded or {}
 
@@ -55,31 +48,45 @@ local gameName = route[1]
 local currentState = state.loaded[gameName]
 
 if currentState == true then
-    if gameName ~= "Violence District"
-        or _G.Nexara_CurrentWindow ~= nil then
+    if gameName ~= "Violence District" or _G.Nexara_CurrentWindow ~= nil then
         log("Already loaded.")
         return
     end
 end
 
-if type(currentState) == "number"
-    and os.clock() - currentState < 15 then
+if type(currentState) == "number" and os.clock() - currentState < 15 then
     log("Loader is already running.")
     return
 end
 
 state.loaded[gameName] = os.clock()
 
--- HTTP Request
+-- HTTP Request (HttpGet + request/http_request fallback)
+local synTbl = rawget(_G, "syn") or rawget(env, "syn")
+local httpTbl = rawget(_G, "http") or rawget(env, "http")
+local reqFn = (type(request) == "function" and request)
+    or (type(http_request) == "function" and http_request)
+    or (type(synTbl) == "table" and type(synTbl.request) == "function" and synTbl.request)
+    or (type(httpTbl) == "table" and type(httpTbl.request) == "function" and httpTbl.request)
+
+local function isValidLua(s)
+    return type(s) == "string" and #s > 20 and not s:match("^%s*<")
+end
+
 local function fetch(url)
     for attempt = 1, 2 do
-        local ok, result = pcall(function()
-            return game:HttpGet(url, true)
-        end)
+        if reqFn then
+            local ok2, res = pcall(reqFn, { Url = url, Method = "GET" })
+            local body = (ok2 and type(res) == "table") and (res.Body or res.body) or nil
+            if isValidLua(body) then
+                return body
+            end
+        end
 
-        if ok and type(result) == "string"
-            and #result > 20
-            and not result:match("^%s*<") then
+        local ok, result = pcall(function()
+            return game:HttpGet(url)
+        end)
+        if ok and isValidLua(result) then
             return result
         end
 
@@ -87,20 +94,20 @@ local function fetch(url)
             task.wait(0.5)
         end
     end
-
     return nil
 end
 
--- Download
+
 log("Downloading " .. gameName .. "...")
-
+local tDl = os.clock()
 local source = fetch(route[2])
-
 if not source then
     state.loaded[gameName] = nil
     log("Download failed.")
     return
 end
+local dlSec = os.clock() - tDl
+local srcKb = math.floor((#source / 1024) + 0.5)
 
 -- Compile
 if type(loadstring) ~= "function" then
@@ -109,18 +116,19 @@ if type(loadstring) ~= "function" then
     return
 end
 
-local compileOK, compiled = pcall(loadstring, source)
+local tCmp = os.clock()
+local compileOK, compiled, compileErr = pcall(loadstring, source)
 source = nil
+local cmpSec = os.clock() - tCmp
 
 if not compileOK or type(compiled) ~= "function" then
     state.loaded[gameName] = nil
-    log("Compilation failed: " .. tostring(compiled))
+    log("Compilation failed: " .. tostring(compileOK and compileErr or compiled))
     return
 end
 
--- Execute
-log("Starting " .. gameName .. "...")
 
+log(string.format("Starting %s... (dl %.1fs / %dKB, cmp %.1fs)", gameName, dlSec, srcKb, cmpSec))
 local runOK, runError = pcall(compiled)
 compiled = nil
 
@@ -130,13 +138,10 @@ if not runOK then
     return
 end
 
-
-if gameName == "Violence District"
-    and _G.Nexara_CurrentWindow == nil then
-
+-- Final State
+if gameName == "Violence District" and _G.Nexara_CurrentWindow == nil then
     state.loaded[gameName] = nil
     log("UI was not detected.")
-
 else
     state.loaded[gameName] = true
     log(gameName .. " loaded successfully.")
