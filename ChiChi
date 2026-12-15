@@ -2,117 +2,142 @@ if not game:IsLoaded() then
     game.Loaded:Wait()
 end
 
-do
-    local _en = ""
-    if type(identifyexecutor) == "function" then
-        local _ok, _a, _b = pcall(identifyexecutor)
-        if _ok then _en = _en .. " " .. tostring(_a or "") .. " " .. tostring(_b or "") end
-    end
-    if type(getexecutorname) == "function" then
-        local _ok, _a = pcall(getexecutorname)
-        if _ok then _en = _en .. " " .. tostring(_a or "") end
-    end
-    _en = _en:lower()
-    if _en:find("xeno", 1, true) or _en:find("solara", 1, true) then
-        local _ps = game:GetService("Players")
-        local _lp = _ps.LocalPlayer
-        local _t0 = os.clock()
-        while not _lp and (os.clock() - _t0) < 5 do task.wait(0.1); _lp = _ps.LocalPlayer end
-        if _lp then pcall(_lp.Kick, _lp, "กรุณาเปลี่ยน executor") end
-        return
-    end
-end
+local Players = game:GetService("Players")
 
-pcall(function()
-    for _, p in ipairs({ "Nexara_Cache/vd_p.dat", "Nexara_Cache/vd_v.txt" }) do
-        if type(isfile) == "function" and isfile(p) then
-            if type(writefile) == "function" then pcall(writefile, p, "") end
-            if type(delfile) == "function" then pcall(delfile, p) end
-        end
-    end
-    if type(isfolder) == "function" and isfolder("Nexara_Cache") and type(delfolder) == "function" then
-        pcall(delfolder, "Nexara_Cache")
-    end
-end)
+-- Configuration
+local VD_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/8957e6933445bb2f"
+local TDX_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/54ab7623e7d2ab8f"
 
-local vdUrl = "https://api.polsec.net/loader/cc3efb83d15d1736/8957e6933445bb2f"
-local tdxUrl = "https://api.polsec.net/loader/cc3efb83d15d1736/54ab7623e7d2ab8f"
+local ROUTES = {
+    [6739698191] = {"Violence District", VD_URL},
+    [93978595733734] = {"Violence District", VD_URL},
+    [9245727061] = {"Violence District", VD_URL},
 
-local routes = {
-    [6739698191] = { "Violence District", vdUrl },
-    [93978595733734] = { "Violence District", vdUrl },
-    [9245727061] = { "Violence District", vdUrl },
-
-    [3541611379] = { "TowerDefenseX", tdxUrl },
-    [9503261072] = { "TowerDefenseX", tdxUrl },
-    [11739766412] = { "TowerDefenseX", tdxUrl },
+    [3541611379] = {"TowerDefenseX", TDX_URL},
+    [9503261072] = {"TowerDefenseX", TDX_URL},
+    [11739766412] = {"TowerDefenseX", TDX_URL},
 }
 
-local route = routes[game.PlaceId] or routes[game.GameId]
+local function log(message)
+    print("[Nexara] " .. tostring(message))
+end
+
+local function getEnvironment()
+    if type(getgenv) == "function" then
+        local ok, env = pcall(getgenv)
+        if ok and type(env) == "table" then
+            return env
+        end
+    end
+
+    return _G
+end
+
+-- Game Detection
+local route = ROUTES[game.PlaceId] or ROUTES[game.GameId]
+
 if not route then
+    log("Unsupported game.")
     return
 end
 
-local genv = (typeof(getgenv) == "function" and getgenv()) or _G
-genv.NexaraLoaderState = genv.NexaraLoaderState or { loaded = {} }
--- Allow re-executing if the previous run failed, timed out, or the user closed the key UI before loading VD.
-local runningAt = genv.NexaraLoaderState.loaded[route[1]]
-if runningAt == true or (type(runningAt) == "number" and (os.clock() - runningAt) < 12) then
-    if route[1] ~= "Violence District" or _G.Nexara_CurrentWindow ~= nil then
+local env = getEnvironment()
+
+-- Loader State
+env.NexaraLoaderState = env.NexaraLoaderState or {
+    loaded = {}
+}
+
+local state = env.NexaraLoaderState
+state.loaded = state.loaded or {}
+
+local gameName = route[1]
+local currentState = state.loaded[gameName]
+
+if currentState == true then
+    if gameName ~= "Violence District"
+        or _G.Nexara_CurrentWindow ~= nil then
+        log("Already loaded.")
         return
     end
 end
-genv.NexaraLoaderState.loaded[route[1]] = os.clock()
 
-local syn = rawget(_G, "syn") or rawget(genv, "syn")
-local http = rawget(_G, "http") or rawget(genv, "http")
-local req = (type(request) == "function" and request)
-    or (type(http_request) == "function" and http_request)
-    or (type(syn) == "table" and type(syn.request) == "function" and syn.request)
-    or (type(http) == "table" and type(http.request) == "function" and http.request)
-
-local function isValidLua(s)
-    return type(s) == "string" and #s > 20 and not s:match("^%s*<")
+if type(currentState) == "number"
+    and os.clock() - currentState < 15 then
+    log("Loader is already running.")
+    return
 end
 
-local function fetchLoader(url)
+state.loaded[gameName] = os.clock()
+
+-- HTTP Request
+local function fetch(url)
     for attempt = 1, 2 do
-        local ok1, body = pcall(function() return game:HttpGet(url, true) end)
-        if ok1 and isValidLua(body) then return body end
-        if req then
-            local ok2, res = pcall(req, { Url = url, Method = "GET" })
-            local b = (ok2 and type(res) == "table") and (res.Body or res.body) or nil
-            if isValidLua(b) then return b end
+        local ok, result = pcall(function()
+            return game:HttpGet(url, true)
+        end)
+
+        if ok and type(result) == "string"
+            and #result > 20
+            and not result:match("^%s*<") then
+            return result
         end
-        if attempt == 1 then task.wait(0.4) end
+
+        if attempt < 2 then
+            task.wait(0.5)
+        end
     end
+
     return nil
 end
 
-local src = fetchLoader(route[2])
-if not src then
-    genv.NexaraLoaderState.loaded[route[1]] = nil
-    warn("[Nexara] Failed to download loader from PolSec.")
+-- Download
+log("Downloading " .. gameName .. "...")
+
+local source = fetch(route[2])
+
+if not source then
+    state.loaded[gameName] = nil
+    log("Download failed.")
     return
 end
 
-local fn, compileErr = loadstring(src)
-src = nil
-if not fn then
-    genv.NexaraLoaderState.loaded[route[1]] = nil
-    warn("[Nexara] Loader compile error: " .. tostring(compileErr))
+-- Compile
+if type(loadstring) ~= "function" then
+    state.loaded[gameName] = nil
+    log("Loadstring is unavailable.")
     return
 end
 
-local okRun, runErr = pcall(fn)
-if not okRun then
-    genv.NexaraLoaderState.loaded[route[1]] = nil
-    warn("[Nexara] Loader runtime error: " .. tostring(runErr))
+local compileOK, compiled = pcall(loadstring, source)
+source = nil
+
+if not compileOK or type(compiled) ~= "function" then
+    state.loaded[gameName] = nil
+    log("Compilation failed: " .. tostring(compiled))
     return
 end
 
-if route[1] == "Violence District" and _G.Nexara_CurrentWindow == nil then
-    genv.NexaraLoaderState.loaded[route[1]] = nil
+-- Execute
+log("Starting " .. gameName .. "...")
+
+local runOK, runError = pcall(compiled)
+compiled = nil
+
+if not runOK then
+    state.loaded[gameName] = nil
+    log("Runtime error: " .. tostring(runError))
+    return
+end
+
+-- Final State
+if gameName == "Violence District"
+    and _G.Nexara_CurrentWindow == nil then
+
+    state.loaded[gameName] = nil
+    log("UI was not detected.")
+
 else
-    genv.NexaraLoaderState.loaded[route[1]] = true
+    state.loaded[gameName] = true
+    log(gameName .. " loaded successfully.")
 end
