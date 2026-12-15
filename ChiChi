@@ -4,7 +4,7 @@ end
 
 local Players = game:GetService("Players")
 
--- Configuration
+
 local VD_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/8957e6933445bb2f"
 local TDX_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/54ab7623e7d2ab8f"
 
@@ -130,7 +130,7 @@ if not runOK then
     return
 end
 
--- Final State
+
 if gameName == "Violence District"
     and _G.Nexara_CurrentWindow == nil then
 
