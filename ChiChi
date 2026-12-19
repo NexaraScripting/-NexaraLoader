@@ -16,10 +16,12 @@ local ROUTES = {
     [9503261072] = { "TowerDefenseX", TDX_URL },
     [11739766412] = { "TowerDefenseX", TDX_URL },
 
+    [1451439645] = { "King Legacy", KL_URL },
     [4520749081] = { "King Legacy", KL_URL },
     [6381829480] = { "King Legacy", KL_URL },
     [15759515082] = { "King Legacy", KL_URL },
 
+    [66654135] = { "Murder Mystery 2", MM2_URL },
     [142823291] = { "Murder Mystery 2", MM2_URL },
 }
 
