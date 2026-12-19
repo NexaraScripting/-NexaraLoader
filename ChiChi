@@ -23,6 +23,7 @@ local ROUTES = {
 
     [66654135] = { "Murder Mystery 2", MM2_URL },
     [142823291] = { "Murder Mystery 2", MM2_URL },
+    [80469437126309] = { "Murder Mystery 2", MM2_URL },
 }
 
 local function log(message)
