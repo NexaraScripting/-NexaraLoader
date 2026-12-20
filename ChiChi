@@ -6,6 +6,7 @@ local VD_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/8957e6933445bb2f"
 local TDX_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/c504d2a2559fe671"
 local KL_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/c60703c568d9a1a5"
 local MM2_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/8c50e8ee570d56f9"
+local NS_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/c45e8a5dfd31b4ad"
 
 local ROUTES = {
     [6739698191] = { "Violence District", VD_URL },
@@ -23,7 +24,9 @@ local ROUTES = {
 
     [66654135] = { "Murder Mystery 2", MM2_URL },
     [142823291] = { "Murder Mystery 2", MM2_URL },
-    [80469437126309] = { "Murder Mystery 2", MM2_URL },
+
+    [10775400864] = { "Native Southerner", NS_URL },
+    [129481103505596] = { "Native Southerner", NS_URL },
 }
 
 local function log(message)
