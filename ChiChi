@@ -7,6 +7,7 @@ local TDX_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/c504d2a2559fe671
 local KL_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/c60703c568d9a1a5"
 local MM2_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/8c50e8ee570d56f9"
 local NS_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/c45e8a5dfd31b4ad"
+local GW_URL = "https://api.polsec.net/loader/cc3efb83d15d1736/cd6266090c202a5d"
 
 local ROUTES = {
     [6739698191] = { "Violence District", VD_URL },
@@ -27,6 +28,10 @@ local ROUTES = {
 
     [10775400864] = { "Native Southerner", NS_URL },
     [129481103505596] = { "Native Southerner", NS_URL },
+
+    [9926275858] = { "Grimwilds", GW_URL },
+    [131265944306448] = { "Grimwilds", GW_URL },
+    [80862109700822] = { "Grimwilds", GW_URL },
 }
 
 local function log(message)
