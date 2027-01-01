@@ -8,6 +8,7 @@ local GAMES = {
     ["Murder Mystery 2"] = { "8c50e8ee570d56f9", 66654135, 142823291 },
     ["Native Southerner"] = { "c45e8a5dfd31b4ad", 10775400864, 129481103505596 },
     ["Grimwilds"] = { "cd6266090c202a5d", 9926275858, 131265944306448, 80862109700822 },
+    ["Last Warzone"] = { "3050a2e1a7ee21ee", 10787602997, 93424865142343 },
 }
 
 local function log(message)
